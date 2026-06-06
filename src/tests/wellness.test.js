@@ -1,42 +1,5 @@
-/**
- * @file wellness.test.js
- * @description Unit tests for the wellness index score calculator rules.
- */
+import { calculateWellnessScore } from '../utils/wellnessEngine.js';
 
-/**
- * Local implementation of wellness index score calculation logic to verify the mathematical formula.
- * @param {Array} logs - List of daily logs.
- * @returns {number} Wellness score index (0-100).
- */
-function calculateWellnessScore(logs) {
-  if (logs.length === 0) return 70;
-
-  const recent = logs.slice(0, 7);
-  let totalScore = 0;
-
-  recent.forEach(log => {
-    // Mood contribution: scale 1-5 to 0-100
-    const moodVal = log.mood * 20;
-
-    // Stress contribution: inverse mapping (lower stress is better)
-    const stressVal = (10 - log.stress) * 10;
-
-    // Sleep contribution: optimal is 7-8 hours
-    let sleepVal = 100;
-    if (log.sleepHours < 6) sleepVal = 50 + (log.sleepHours * 8);
-    else if (log.sleepHours > 9) sleepVal = 80;
-
-    // Study consistency: optimal is 6-9 hours
-    let studyVal = 100;
-    if (log.studyHours > 12) studyVal = 60; // Overstudy penalty
-    else if (log.studyHours < 4) studyVal = 60; // Understudy penalty
-
-    const dayScore = (moodVal * 0.35) + (stressVal * 0.35) + (sleepVal * 0.15) + (studyVal * 0.15);
-    totalScore += dayScore;
-  });
-
-  return Math.round(totalScore / recent.length);
-}
 
 /**
  * Runs assertions for the Wellness Index Score logic.

@@ -25,6 +25,15 @@ import {
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from './ui/MockRecharts';
 import { analyzeJournalEntry } from '../utils/aiEngine';
 import { SAMPLE_LOGS } from '../utils/sampleData';
+import { sanitizeHTML, validateRange, validateStringLength } from '../utils/security';
+import { 
+  calculateWellnessScore, 
+  determineBurnoutRisk, 
+  calculateFocusReadiness, 
+  calculateEmotionalStability, 
+  getCommonTriggers 
+} from '../utils/wellnessEngine';
+
 
 const MOODS = [
   { val: 1, label: 'Awful', desc: 'Distressed / Sad', emoji: '😭', color: 'text-red-400 border-red-500/30 bg-red-500/5' },
@@ -112,29 +121,48 @@ export default function Dashboard() {
     }
   }, []);
 
-  // Toast Helper
+  /**
+   * Helper function to trigger a temporary UI toast message.
+   * 
+   * @param {string} msg - Message to display.
+   * @param {'success'|'error'|'info'} [type='success'] - Style variation of toast.
+   */
   const triggerToast = (msg, type = 'success') => {
     setToast({ show: true, msg, type });
     setTimeout(() => setToast({ show: false, msg: '', type: 'success' }), 4000);
   };
 
-  // Submit daily log
+  /**
+   * Handles check-in submission, sanitizing journal input and validating range inputs.
+   * Runs local NLP heuristics on sanitized entry content.
+   * 
+   * @param {React.FormEvent} e - Form event.
+   */
   const handleCheckInSubmit = (e) => {
     e.preventDefault();
+    
+    // Safety check: Validate numeric inputs and sanitize text inputs
+    const validatedMood = validateRange(formMood, 1, 5, 3);
+    const validatedStress = validateRange(formStress, 1, 10, 5);
+    const validatedEnergy = validateRange(formEnergy, 1, 5, 3);
+    const validatedSleep = validateRange(formSleep, 0, 24, 7);
+    const validatedStudy = validateRange(formStudy, 0, 24, 6);
+    const sanitizedJournal = sanitizeHTML(formJournal);
+
     setIsAnalyzing(true);
 
     setTimeout(() => {
-      const analysis = analyzeJournalEntry(formJournal);
+      const analysis = analyzeJournalEntry(sanitizedJournal);
       
       const newLog = {
         id: 'log_' + Date.now(),
         date: new Date().toISOString().split('T')[0],
-        mood: formMood,
-        stress: Number(formStress),
-        energy: formEnergy,
-        sleepHours: Number(formSleep),
-        studyHours: Number(formStudy),
-        journalText: formJournal,
+        mood: validatedMood,
+        stress: validatedStress,
+        energy: validatedEnergy,
+        sleepHours: validatedSleep,
+        studyHours: validatedStudy,
+        journalText: sanitizedJournal,
         analysis: analysis
       };
 
@@ -148,7 +176,11 @@ export default function Dashboard() {
     }, 1200);
   };
 
-  // Delete Log
+  /**
+   * Deletes a journal log entry by ID after user confirmation.
+   * 
+   * @param {string} id - Unique log identifier.
+   */
   const handleDeleteLog = (id) => {
     if (window.confirm("Are you sure you want to delete this log entry?")) {
       const updated = logs.filter(log => log.id !== id);
@@ -158,7 +190,9 @@ export default function Dashboard() {
     }
   };
 
-  // Clear All Logs
+  /**
+   * Permanently clears all journal logs from local storage.
+   */
   const handleClearAllLogs = () => {
     if (window.confirm("WARNING: This will permanently delete all your mood journal history. Do you want to proceed?")) {
       setLogs([]);
@@ -167,19 +201,30 @@ export default function Dashboard() {
     }
   };
 
-  // Add Mentor
+  /**
+   * Adds a new trusted contact, sanitizing inputs to prevent XSS.
+   * 
+   * @param {React.FormEvent} e - Form event.
+   */
   const handleAddMentor = (e) => {
     e.preventDefault();
-    if (!newMentorName || !newMentorPhone) {
-      triggerToast("Please fill in both name and phone number.", "error");
+    
+    // Validate length constraints and clean text content
+    const sanitizedName = validateStringLength(sanitizeHTML(newMentorName), 60);
+    const sanitizedPhone = validateStringLength(sanitizeHTML(newMentorPhone), 40);
+    const sanitizedRole = validateStringLength(sanitizeHTML(newMentorRole), 20) || 'Mentor';
+
+    if (!sanitizedName || !sanitizedPhone) {
+      triggerToast("Please fill in both name and phone number with valid values.", "error");
       return;
     }
     const newM = {
       id: 'mentor_' + Date.now(),
-      name: newMentorName,
-      phone: newMentorPhone,
-      role: newMentorRole
+      name: sanitizedName,
+      phone: sanitizedPhone,
+      role: sanitizedRole
     };
+
     const updated = [...mentors, newM];
     setMentors(updated);
     localStorage.setItem('serene_prep_mentors', JSON.stringify(updated));
@@ -188,7 +233,11 @@ export default function Dashboard() {
     triggerToast("Trusted contact added.");
   };
 
-  // Delete Mentor
+  /**
+   * Deletes a trusted contact from local storage.
+   * 
+   * @param {string} id - Unique contact ID.
+   */
   const handleDeleteMentor = (id) => {
     const updated = mentors.filter(m => m.id !== id);
     setMentors(updated);
@@ -196,11 +245,16 @@ export default function Dashboard() {
     triggerToast("Contact removed.");
   };
 
-  // Change Exam Preference
+  /**
+   * Sets the user's competitive target exam setting.
+   * 
+   * @param {string} exam - Chosen exam name.
+   */
   const handleExamChange = (exam) => {
-    setUserExam(exam);
-    localStorage.setItem('serene_prep_exam', exam);
-    triggerToast(`Exam profile updated to ${exam}`);
+    const sanitizedExam = validateStringLength(sanitizeHTML(exam), 50);
+    setUserExam(sanitizedExam);
+    localStorage.setItem('serene_prep_exam', sanitizedExam);
+    triggerToast(`Exam profile updated to ${sanitizedExam}`);
     setShowSettings(false);
   };
 
@@ -252,7 +306,12 @@ export default function Dashboard() {
     setIsBreathingActive(false);
   };
 
-  // Calculate Metrics from Logs
+  /**
+   * Orchestrates the metrics computation based on client logs.
+   * Delegates mathematical formulas to src/utils/wellnessEngine.js.
+   * 
+   * @returns {Object} Calculated wellness indicators and parameters.
+   */
   const calculateMetrics = () => {
     if (logs.length === 0) {
       return {
@@ -265,80 +324,18 @@ export default function Dashboard() {
       };
     }
 
-    // 1. Wellness Score Calculation
-    // Based on recent logs (up to 7)
-    const recent = logs.slice(0, 7);
-    let totalScore = 0;
-    recent.forEach(log => {
-      // Mood contribution (out of 5): scale to 100 -> mood * 20
-      const moodVal = log.mood * 20;
-      // Stress contribution (out of 10): lower stress is better -> (10 - stress) * 10
-      const stressVal = (10 - log.stress) * 10;
-      // Sleep contribution: optimal is 7-8 hours -> score out of 100
-      let sleepVal = 100;
-      if (log.sleepHours < 6) sleepVal = 50 + (log.sleepHours * 8);
-      else if (log.sleepHours > 9) sleepVal = 80;
-      
-      // Study consistency: optimal study is 6-9 hours -> score out of 100
-      let studyVal = 100;
-      if (log.studyHours > 12) studyVal = 60; // Overstudy decreases score (burnout danger)
-      else if (log.studyHours < 4) studyVal = 60; // Understudy
-      
-      const dayScore = (moodVal * 0.35) + (stressVal * 0.35) + (sleepVal * 0.15) + (studyVal * 0.15);
-      totalScore += dayScore;
-    });
+    const wellnessScore = calculateWellnessScore(logs);
+    const burnoutRisk = determineBurnoutRisk(logs);
+    const focusReadiness = calculateFocusReadiness(logs);
+    const emotionalStability = calculateEmotionalStability(logs);
+    const commonTriggers = getCommonTriggers(logs);
 
-    const wellnessScore = Math.round(totalScore / recent.length);
-
-    // 2. Burnout Risk Determination
-    // Triggers if recent stress is very high or sleep is very low repeatedly
-    const highStressDays = recent.filter(l => l.stress >= 7.5).length;
-    const poorSleepDays = recent.filter(l => l.sleepHours < 5.5).length;
-    
-    let burnoutRisk = 'Low';
     let burnoutRiskColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-    
-    if (highStressDays >= 4 || (highStressDays >= 2 && poorSleepDays >= 3)) {
-      burnoutRisk = 'High';
+    if (burnoutRisk === 'High') {
       burnoutRiskColor = 'text-red-400 bg-red-500/10 border-red-500/30 animate-pulse';
-    } else if (highStressDays >= 2 || poorSleepDays >= 2) {
-      burnoutRisk = 'Moderate';
+    } else if (burnoutRisk === 'Moderate') {
       burnoutRiskColor = 'text-amber-400 bg-amber-500/10 border-amber-500/30';
     }
-
-    // 3. Focus Readiness
-    // Dependent on recent sleep and study hours
-    const avgSleep = recent.reduce((sum, l) => sum + l.sleepHours, 0) / recent.length;
-    const avgStudy = recent.reduce((sum, l) => sum + l.studyHours, 0) / recent.length;
-    
-    let focusReadiness = 'Optimal';
-    if (avgSleep < 5.5) focusReadiness = 'Impaired (Fatigue)';
-    else if (avgStudy > 10.5) focusReadiness = 'Fatigued (Overstudy)';
-    else if (avgSleep < 6.5) focusReadiness = 'Moderate';
-
-    // 4. Emotional Stability
-    // Variance in mood values
-    const moodVariance = recent.length > 1 
-      ? Math.max(...recent.map(l => l.mood)) - Math.min(...recent.map(l => l.mood)) 
-      : 0;
-    
-    let emotionalStability = 'Highly Stable';
-    if (moodVariance >= 3) emotionalStability = 'Fluctuating';
-    else if (moodVariance >= 2) emotionalStability = 'Moderate';
-
-    // 5. Common Triggers Count
-    const triggerMap = {};
-    logs.forEach(log => {
-      if (log.analysis && log.analysis.triggers) {
-        log.analysis.triggers.forEach(t => {
-          triggerMap[t] = (triggerMap[t] || 0) + 1;
-        });
-      }
-    });
-
-    const commonTriggers = Object.entries(triggerMap)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
 
     return {
       wellnessScore,
@@ -349,6 +346,7 @@ export default function Dashboard() {
       commonTriggers
     };
   };
+
 
   const metrics = calculateMetrics();
 
@@ -765,12 +763,12 @@ export default function Dashboard() {
 
             <div className="glass-panel rounded-3xl p-6 md:p-8 border border-white/5">
               <form onSubmit={handleCheckInSubmit} className="space-y-6">
-                
                 {/* 1. Emoji Mood Selection */}
+
                 <div className="space-y-3">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
                     How is your general mood today? *
-                  </label>
+                  </span>
                   <div className="grid grid-cols-5 gap-2 sm:gap-3">
                     {MOODS.map(m => {
                       const selected = formMood === m.val;
@@ -779,13 +777,14 @@ export default function Dashboard() {
                           key={m.val}
                           type="button"
                           onClick={() => setFormMood(m.val)}
+                          aria-label={`Select mood: ${m.label}`}
                           className={`p-3 rounded-2xl border flex flex-col items-center gap-1.5 transition-all text-center ${
                             selected 
                               ? `${m.color} border-2 border-indigo-400 scale-[1.03] shadow-lg shadow-indigo-500/10` 
                               : 'bg-white/5 border-transparent text-slate-400 hover:bg-white/10 hover:text-slate-300'
                           }`}
                         >
-                          <span className="text-2xl sm:text-3xl select-none">{m.emoji}</span>
+                          <span className="text-2xl sm:text-3xl select-none" aria-hidden="true">{m.emoji}</span>
                           <span className="text-[10px] font-bold hidden sm:inline">{m.label}</span>
                         </button>
                       );
@@ -796,10 +795,11 @@ export default function Dashboard() {
                 {/* 2. Stress Level Slider */}
                 <div className="space-y-2">
                   <div className="flex justify-between items-center text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    <span>Current Stress Level (1-10)</span>
+                    <label htmlFor="checkin-stress-slider">Current Stress Level (1-10)</label>
                     <span className="text-indigo-400 font-extrabold text-sm">{formStress} / 10</span>
                   </div>
                   <input
+                    id="checkin-stress-slider"
                     type="range"
                     min="1"
                     max="10"
@@ -820,10 +820,11 @@ export default function Dashboard() {
                   
                   {/* Energy level */}
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
+                    <label htmlFor="checkin-energy-level" className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
                       Energy Level (1-5)
                     </label>
                     <select
+                      id="checkin-energy-level"
                       value={formEnergy}
                       onChange={(e) => setFormEnergy(Number(e.target.value))}
                       className="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-indigo-400"
@@ -838,10 +839,11 @@ export default function Dashboard() {
 
                   {/* Sleep Hours */}
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
+                    <label htmlFor="checkin-sleep-hours" className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
                       Sleep Last Night (Hours)
                     </label>
                     <input
+                      id="checkin-sleep-hours"
                       type="number"
                       min="0"
                       max="24"
@@ -855,10 +857,11 @@ export default function Dashboard() {
 
                   {/* Study Hours */}
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
+                    <label htmlFor="checkin-study-hours" className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
                       Study Time Today (Hours)
                     </label>
                     <input
+                      id="checkin-study-hours"
                       type="number"
                       min="0"
                       max="24"
@@ -874,10 +877,11 @@ export default function Dashboard() {
 
                 {/* 4. Journal Reflection */}
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
+                  <label htmlFor="checkin-journal-textarea" className="text-xs font-semibold uppercase tracking-wider text-slate-300 block">
                     Daily Reflection Journal (AI Sentiment Analysis)
                   </label>
                   <textarea
+                    id="checkin-journal-textarea"
                     rows="4"
                     value={formJournal}
                     onChange={(e) => setFormJournal(e.target.value)}
@@ -1142,7 +1146,9 @@ export default function Dashboard() {
                   </div>
                   
                   {/* Select Breath Pattern */}
+                  <label htmlFor="breathing-pattern-select" className="sr-only">Choose Breathing Pattern</label>
                   <select
+                    id="breathing-pattern-select"
                     disabled={isBreathingActive}
                     value={breathTech}
                     onChange={(e) => setBreathTech(e.target.value)}
@@ -1152,6 +1158,7 @@ export default function Dashboard() {
                     <option value="box" className="bg-[#0f0f16]">Box Breathing (Focus)</option>
                     <option value="equal" className="bg-[#0f0f16]">5-5 Equal (Calm)</option>
                   </select>
+
                 </div>
 
                 {/* Animated Breathing Circle */}
@@ -1546,7 +1553,9 @@ export default function Dashboard() {
                 {/* Add Mentor Form */}
                 <form onSubmit={handleAddMentor} className="space-y-3 pt-2">
                   <div className="space-y-1">
+                    <label htmlFor="mentor-name-input" className="sr-only">Contact Name</label>
                     <input
+                      id="mentor-name-input"
                       type="text"
                       required
                       placeholder="Contact Name (e.g. Mentor, Mom)"
@@ -1556,7 +1565,9 @@ export default function Dashboard() {
                     />
                   </div>
                   <div className="space-y-1">
+                    <label htmlFor="mentor-phone-input" className="sr-only">Phone Number or Email</label>
                     <input
+                      id="mentor-phone-input"
                       type="tel"
                       required
                       placeholder="Phone Number / Email"
@@ -1566,7 +1577,9 @@ export default function Dashboard() {
                     />
                   </div>
                   <div className="flex gap-2">
+                    <label htmlFor="mentor-role-select" className="sr-only">Relationship Role</label>
                     <select
+                      id="mentor-role-select"
                       value={newMentorRole}
                       onChange={(e) => setNewMentorRole(e.target.value)}
                       className="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-xs text-slate-300 outline-none"
@@ -1577,6 +1590,7 @@ export default function Dashboard() {
                       <option value="Friend" className="bg-[#0f0f16]">Friend</option>
                       <option value="Counselor" className="bg-[#0f0f16]">Counselor</option>
                     </select>
+
                     <button
                       type="submit"
                       className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs transition-colors shrink-0"
