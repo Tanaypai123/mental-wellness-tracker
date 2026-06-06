@@ -73,14 +73,22 @@ The application is built on a modern, decoupled React architecture bundled with 
 │   │   ├── ui/
 │   │   │   └── MockRecharts.jsx  # Custom SVG area and bar charts emulating Recharts
 │   │   └── Dashboard.jsx         # Main dashboard layout, tabs, forms, breathing exercises
+│   ├── tests/                    # Standardized Testing Directory
+│   │   ├── aiEngine.test.js      # Unit tests for Local NLP & Sentiment Heuristics
+│   │   ├── burnout.test.js       # Unit tests for Burnout Risk rule matrix
+│   │   ├── wellness.test.js      # Unit tests for Wellness Index Score math formula
+│   │   └── runAll.js             # Consolidated test suite executor
 │   ├── utils/
 │   │   ├── aiEngine.js           # Local NLP keyword/regex parser and sentiment calculator
 │   │   ├── sampleData.js         # 7-day pre-populated student history data
-│   │   ├── runTests.js           # Custom Node unit test suite
+│   │   ├── runTests.js           # Custom Node unit test suite (legacy fallback)
 │   │   └── inline.js             # Asset inliner script for offline distribution
 │   ├── App.jsx                   # Entry router component
 │   ├── index.css                 # Base theme, Tailwind v4 imports, glassmorphism CSS
 │   └── main.jsx                  # React DOM mount point
+├── .editorconfig                 # Standard EditorConfig for text/code consistency
+├── .eslintrc.json                # Standard ESLint configuration for code quality rules
+├── .prettierrc                   # Standard Prettier configuration for code formatting
 ├── index.html                    # Vite HTML template
 ├── tailwind.config.js            # Empty export (standard for Tailwind v4)
 ├── postcss.config.js             # PostCSS router loading @tailwindcss/postcss
@@ -130,13 +138,25 @@ If you make changes to the source React components and want to rebuild the porta
 
 ## 🧪 Testing
 
-We have built a comprehensive unit test suite to validate the local AI engine's behavior under various edge cases (empty strings, mixed sentiments, case-insensitivity, trigger intersections).
+We have built a standardized unit test suite structured under the standard test discovery pattern in `/src/tests/`. The tests cover:
+1. **AI Engine (`aiEngine.test.js`)**: Validates text sentiment classification, emotional intensities, trigger extraction, and case-insensitivity.
+2. **Burnout Rules (`burnout.test.js`)**: Asserts the heuristic matrices that identify high-stress and sleep-deprived conditions mapping to high, moderate, or low burnout risks.
+3. **Wellness Calculations (`wellness.test.js`)**: Asserts the mathematical equations that weigh mood, stress, sleep, and study targets to formulate the Wellness Index.
 
 To execute the test suite, run:
 ```bash
 npm run test
 ```
-*(Or manually execute `node src/utils/runTests.js`)*
+*(This triggers the unified test runner at `src/tests/runAll.js`)*
+
+---
+
+## 🛠️ Engineering Practices & Quality Standards
+
+To maintain industry-standard code quality, formatting, and structural safety, the project integrates:
+1. **Linting Configuration (`.eslintrc.json`)**: Configured for ES6 standards to enforce syntax rules, prevent unused variable warnings, and eliminate potential runtime errors.
+2. **Code Formatting (`.prettierrc`)**: Enforces style consistency such as tab sizing (2 spaces), single-quotes configuration, trailing comma rules, and line width rules.
+3. **EditorConfig (`.editorconfig`)**: Enforces editor level consistency including line endings (`LF`), charset (`UTF-8`), and end of file newline trimming.
 
 ---
 

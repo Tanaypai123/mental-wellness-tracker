@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node src/utils/runTests.js"
+    "test": "node src/tests/runAll.js"
   },
   "dependencies": {
     "framer-motion": "^12.40.0",
